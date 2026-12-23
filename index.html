@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0C1A11">
+<title>Amigo secreto de Natal</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,400&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--noite:#0C1A11;--papel:#F6EFE0;--tinta:#1d2a20;--vermelho:#B5322A;--ouro:#E7B75F;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{background:radial-gradient(circle at 50% -10%,#21432c,var(--noite) 60%) fixed var(--noite);color:var(--papel);font:16px/1.55 Nunito,system-ui,sans-serif;padding:0 16px 48px}
+main{max-width:520px;margin:auto}
+.luzes{display:flex;justify-content:space-between;max-width:520px;margin:0 auto;border-top:2px solid #456a50}
+.luzes i{width:10px;height:15px;border-radius:50%;background:var(--ouro);box-shadow:0 0 12px 2px var(--ouro);animation:p 2.4s infinite alternate}
+.luzes i:nth-child(3n){background:#e8584d;box-shadow:0 0 12px 2px #e8584d;animation-delay:.8s}
+.luzes i:nth-child(3n+1){background:#7fd19b;box-shadow:0 0 12px 2px #7fd19b;animation-delay:1.6s}
+@keyframes p{to{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.luzes i{animation:none}}
+header{text-align:center;padding:36px 0 24px}
+h1,h2{font-family:Fraunces,Georgia,serif;line-height:1.1}
+h1{font-size:clamp(2.5rem,11vw,3.8rem)}
+em{font-weight:400;color:var(--ouro)}
+h2{font-size:1.45rem;margin-bottom:12px}
+.cartao{background:var(--papel);color:var(--tinta);border-radius:6px;padding:22px;margin-bottom:18px;box-shadow:0 16px 32px #0007}
+label{display:block;font-weight:700;margin:12px 0 4px}
+input,textarea{width:100%;font:inherit;padding:11px;border:1px solid #bbae93;border-radius:6px;background:#fffdf8;color:var(--tinta)}
+button,.btn{font:700 1rem Nunito,system-ui,sans-serif;border:0;border-radius:99px;padding:11px 20px;cursor:pointer;background:var(--vermelho);color:#fff;text-decoration:none;display:inline-block}
+.sec{background:transparent;color:inherit;border:1.5px solid currentColor}
+:focus-visible{outline:3px solid var(--ouro);outline-offset:2px}
+.linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.linha input{flex:1;min-width:0}
+ul{list-style:none;padding:0}
+li{border-bottom:2px dashed #cbbd9f;padding:10px 0}
+li>.linha{justify-content:space-between}
+li button{padding:5px 12px;font-size:.85rem}
+summary{cursor:pointer;font-size:.9rem}
+details label{display:inline-flex;gap:5px;font-weight:400;margin:6px 14px 0 0}
+details input{width:auto}
+.grande{width:100%;padding:16px;font-size:1.15rem}
+#erro{color:#ffb4ac;text-align:center;min-height:24px;margin:6px 0}
+.nome{font:600 2.8rem/1.15 Fraunces,Georgia,serif;color:var(--vermelho);margin:10px 0;overflow-wrap:anywhere}
+.centro{text-align:center}
+footer{text-align:center;font-size:.85rem;opacity:.75;margin-top:24px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="luzes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<main>
+<header><h1>Amigo secreto <em>de Natal</em></h1><p>Sorteie, mande um link para cada pessoa e pronto.</p></header>
+
+<div id="montar">
+  <section class="cartao">
+    <h2>Quem vai participar?</h2>
+    <form id="form" class="linha"><input id="novo" maxlength="30" placeholder="Nome" aria-label="Nome do participante" autocomplete="off"><button>Adicionar</button></form>
+    <ul id="lista"></ul>
+  </section>
+  <section class="cartao">
+    <h2>Detalhes da troca</h2>
+    <label for="g">Nome do grupo</label><input id="g" maxlength="60" placeholder="Natal da família">
+    <label for="d">Data</label><input id="d" type="date">
+    <label for="v">Valor do presente</label><input id="v" maxlength="30" placeholder="Até R$ 50">
+    <label for="m">Recado</label><textarea id="m" maxlength="200" rows="2"></textarea>
+  </section>
+  <p id="erro" role="alert"></p>
+  <button id="sortear" class="grande">Sortear</button>
+</div>
+
+<section id="links" class="cartao" hidden>
+  <h2>Sorteio feito</h2>
+  <p>Mande a cada pessoa <b>somente o link dela</b>. Não abra os dos outros, senão estraga a surpresa.</p>
+  <ul id="convites"></ul>
+  <p style="margin-top:16px"><button id="refazer" class="sec">Fazer outro sorteio</button></p>
+</section>
+
+<section id="revelar" class="cartao centro" hidden></section>
+
+<footer>Sem login, sem anúncios. Os nomes não são enviados para nenhum servidor.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const el=(tag,txt,props)=>Object.assign(document.createElement(tag),{textContent:txt||''},props);
+let pessoas=[]; // {n: nome, x: [nomes que não pode tirar]}
+
+// Embaralhamento simples dos dados no link (esconde, não é criptografia)
+const CHAVE=73;
+const codificar=o=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)).map(b=>b^CHAVE))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const decodificar=s=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)^CHAVE)));
+
+function desenharLista(){
+  $('lista').replaceChildren(...pessoas.map(p=>{
+    const li=el('li'),topo=el('div','',{className:'linha'});
+    const tirar=el('button','Remover',{type:'button',className:'sec',onclick(){
+      pessoas=pessoas.filter(q=>q!==p);
+      pessoas.forEach(q=>q.x=q.x.filter(n=>n!==p.n));
+      desenharLista();
+    }});
+    topo.append(el('b',p.n),tirar);li.append(topo);
+    if(pessoas.length>2){
+      const det=el('details','',{open:p.aberto,ontoggle(){p.aberto=det.open}});
+      det.append(el('summary',p.x.length?'Não pode tirar: '+p.x.join(', '):'Adicionar exclusões'));
+      pessoas.filter(q=>q!==p).forEach(q=>{
+        const c=el('input','',{type:'checkbox',checked:p.x.includes(q.n),onchange(){
+          p.x=c.checked?[...p.x,q.n]:p.x.filter(n=>n!==q.n);
+          det.firstChild.textContent=p.x.length?'Não pode tirar: '+p.x.join(', '):'Adicionar exclusões';
+        }});
+        const l=el('label');l.append(c,q.n);det.append(l);
+      });
+      li.append(det);
+    }
+    return li;
+  }));
+}
+
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  const n=$('novo').value.trim();
+  if(!n)return;
+  if(pessoas.some(p=>p.n.toLowerCase()===n.toLowerCase())){$('erro').textContent='Já existe "'+n+'". Use um sobrenome ou apelido.';return}
+  pessoas.push({n,x:[]});$('novo').value='';$('erro').textContent='';desenharLista();
+};
+
+const aleatorio=n=>{const a=new Uint32Array(1),lim=4294967296-4294967296%n;do crypto.getRandomValues(a);while(a[0]>=lim);return a[0]%n};
+const embaralhar=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=aleatorio(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+
+// Busca com retrocesso: acha um sorteio válido sempre que existir
+function sorteio(){
+  const ordem=embaralhar(pessoas).sort((a,b)=>b.x.length-a.x.length),usados=new Set(),res={};
+  let passos=0;
+  return (function ir(i){
+    if(i===ordem.length)return true;
+    const p=ordem[i];
+    for(const q of embaralhar(pessoas)){
+      if(++passos>200000)return false;
+      if(q===p||usados.has(q.n)||p.x.includes(q.n))continue;
+      usados.add(q.n);res[p.n]=q.n;
+      if(ir(i+1))return true;
+      usados.delete(q.n);
+    }
+    return false;
+  })(0)?res:null;
+}
+
+function mostrarLinks(lista){
+  $('montar').hidden=true;$('links').hidden=false;
+  $('convites').replaceChildren(...lista.map(([nome,url])=>{
+    const li=el('li'),linha=el('div','',{className:'linha'}),botoes=el('span','',{className:'linha'});
+    const copiar=el('button','Copiar link',{className:'sec',async onclick(){
+      try{await navigator.clipboard.writeText(url);copiar.textContent='Link copiado'}
+      catch{prompt('Copie o link:',url)}
+    }});
+    const zap=el('a','WhatsApp',{className:'btn',target:'_blank',rel:'noopener',href:'https://wa.me/?text='+encodeURIComponent(nome+', veja quem você tirou no amigo secreto (só você pode abrir!): '+url)});
+    botoes.append(copiar,zap);linha.append(el('b',nome),botoes);li.append(linha);return li;
+  }));
+}
+
+$('sortear').onclick=()=>{
+  if(pessoas.length<3){$('erro').textContent='Adicione pelo menos 3 pessoas.';return}
+  const res=sorteio();
+  if(!res){$('erro').textContent='As exclusões impedem o sorteio. Remova algumas e tente de novo.';return}
+  const info={g:$('g').value,d:$('d').value,v:$('v').value,m:$('m').value};
+  const base=location.href.split('#')[0];
+  const lista=pessoas.map(p=>[p.n,base+'#'+codificar({p:p.n,a:res[p.n],...info})]);
+  try{localStorage.setItem('amigo',JSON.stringify(lista))}catch{}
+  mostrarLinks(lista);
+};
+
+$('refazer').onclick=()=>{
+  if(!confirm('Os links atuais serão apagados desta tela. Continuar?'))return;
+  try{localStorage.removeItem('amigo')}catch{}
+  $('links').hidden=true;$('montar').hidden=false;
+};
+
+function revelar(codigo){
+  $('montar').hidden=true;
+  const s=$('revelar');s.hidden=false;
+  let r;
+  try{r=decodificar(codigo);if(!r.p||!r.a)throw 0}
+  catch{s.append(el('h2','Link incompleto'),el('p','Peça ao organizador para enviar o link de novo.'));return}
+  const botao=el('button','Ver quem eu tirei',{className:'grande',onclick(){
+    botao.remove();
+    s.append(el('p','Você tirou'),el('p',r.a,{className:'nome'}));
+    if(r.v)s.append(el('p','Presente: '+r.v));
+    if(r.d)s.append(el('p','Data da troca: '+r.d.split('-').reverse().join('/')));
+    if(r.m)s.append(el('p',r.m));
+  }});
+  s.append(el('p',r.g||'Amigo secreto'),el('h2','Olá, '+r.p),el('p','Confira se ninguém está olhando.'),botao);
+}
+
+window.onhashchange=()=>location.reload();
+if(location.hash.length>1)revelar(location.hash.slice(1));
+else try{const l=JSON.parse(localStorage.getItem('amigo'));if(l)mostrarLinks(l)}catch{}
+</script>
+</body>
+</html>
